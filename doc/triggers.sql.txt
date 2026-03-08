@@ -1,0 +1,23 @@
+-- Función que crea el perfil y el avatar al registrarse
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER AS $$
+BEGIN
+  -- Crea el perfil
+  INSERT INTO public.profiles (id, nickname)
+  VALUES (
+    new.id, 
+    COALESCE(new.raw_user_meta_data->>'nickname', 'Usuario_' || SUBSTR(new.id::text, 1, 4))
+  );
+
+  -- Crea su configuración de avatar inicial
+  INSERT INTO public.user_avatar_config (user_id)
+  VALUES (new.id);
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- El disparador que ejecuta la función
+CREATE OR REPLACE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();

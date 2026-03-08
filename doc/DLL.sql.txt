@@ -1,0 +1,108 @@
+-- ==========================================
+-- 1. IDENTIDAD Y PERFILES
+-- ==========================================
+
+-- Tabla de perfiles vinculada a la autenticación de Supabase
+CREATE TABLE public.profiles (
+  id UUID REFERENCES auth.users ON DELETE CASCADE PRIMARY KEY,
+  nickname TEXT UNIQUE NOT NULL,
+  avatar_url TEXT,
+  total_xp BIGINT DEFAULT 0,
+  currency_balance INT DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- ==========================================
+-- 2. SISTEMA SOCIAL Y RED SOCIAL
+-- ==========================================
+
+-- Amistades aceptadas
+CREATE TABLE public.friendships (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id_1 UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  user_id_2 UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  CONSTRAINT unique_friendship UNIQUE(user_id_1, user_id_2)
+);
+
+-- Solicitudes de amistad pendientes
+CREATE TABLE public.friend_requests (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  sender_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  receiver_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
+  sent_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Publicaciones
+CREATE TABLE public.posts (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  author_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  media_url TEXT,
+  likes_count INT DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Likes y Comentarios
+CREATE TABLE public.post_likes (
+  post_id UUID REFERENCES public.posts(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE TABLE public.post_comments (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  post_id UUID REFERENCES public.posts(id) ON DELETE CASCADE,
+  author_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- ==========================================
+-- 3. PERSONALIZACIÓN DE AVATARES
+-- ==========================================
+
+-- Catálogo de ítems (Ropa, Barbas, Poses)
+CREATE TABLE public.customization_items (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('hair', 'beard', 'shirt', 'pose', 'accessory')),
+  asset_key TEXT NOT NULL, -- El ID que usará Rive
+  price INT DEFAULT 0
+);
+
+-- Inventario: ¿Qué ha comprado el usuario?
+CREATE TABLE public.user_inventory (
+  user_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  item_id UUID REFERENCES public.customization_items(id) ON DELETE CASCADE,
+  unlocked_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  PRIMARY KEY (user_id, item_id)
+);
+
+-- Configuración actual (JSONB para máxima velocidad en partida)
+CREATE TABLE public.user_avatar_config (
+  user_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE PRIMARY KEY,
+  config_data JSONB DEFAULT '{"hair": "none", "beard": "none", "shirt": "basic", "pose": "idle"}'::jsonb,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- ==========================================
+-- 4. PROGRESO Y NOTIFICACIONES
+-- ==========================================
+
+CREATE TABLE public.user_progress (
+  user_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE PRIMARY KEY,
+  level INT DEFAULT 1,
+  words_mastered INT DEFAULT 0,
+  current_streak INT DEFAULT 0
+);
+
+CREATE TABLE public.notifications (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  type TEXT NOT NULL, -- 'friend_request', 'like', 'game_invite'
+  data JSONB, -- Información extra (ej: id del post o del amigo)
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
